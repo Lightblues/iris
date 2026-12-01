@@ -8,7 +8,11 @@ Iris is the assistant of the user's own browser, and a relay through which outsi
 - 0.6.2 (2026-10-28): fixed the settings overwrite and the sync push loop.
 - 0.6.3 (2026-11-22): the beta since 0.6.2, cut as a release (baton #93). Settings sync by backup and restore (D009); the web app as an iOS PWA; Tabs view mirrors the other browsers' open tabs (iris-033, D010); a page outline on long pages (iris-034, D011); dev setup (Node 24, `paseo.json`, secrets from the store, web dev off forge's port).
 
-## 0.7: core first, docs and settings in order (now)
+## Now
+
+- [ ] Save a page or a passage into intake while browsing. Iris stores nothing; intake owns the record (iris-038). The agent UI move onto `@lightblues/jig` (`agent-paseo` / `agent-chat`, baton #276) is its own issue after this ships.
+
+## 0.7: core first, docs and settings in order
 
 Done when: the agent-experience items from the [positioning review](log/2026-10-30-positioning-review.md) are done and 0.7.0 is released. Until then patches stay on 0.6.x. Status 2026-11-18: the round except agent experience is done; AX-1+2, AX-3+4, and AX-5+6 are filed; AX-9 is narrowed by D013 and not filed as a driver.
 
@@ -46,3 +50,4 @@ Done when: the agent-experience items from the [positioning review](log/2026-10-
 - 2026-11-18: the relay reads logged-in browsers; xh-mini-m1 is driven over CDP (D013). AX-1+2, AX-3+4, AX-5+6 filed as iris-035, iris-036, iris-037.
 - 2026-11-24: a passkey assertion is a read login for the web, so the iOS PWA opens with nothing stored (D014). Control, export, and the extension stay key-only.
 - 2026-11-26: jig J011 batch (c) noted. Iris's Markdown moves to `@lightblues/jig/markdown` after assay-020; not started.
+- 2026-12-01: a page or a passage captured while browsing goes to intake; Iris does not store it (iris-038). The jig agent UI is a separate issue after this ships.
