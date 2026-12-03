@@ -126,6 +126,11 @@ export interface MarkdownConvertMessage {
   mode: 'page' | 'selection';
 }
 
+/** Answer to `capture-selection`: the selected passage as Markdown, empty when nothing is selected. */
+export interface CaptureSelectionResponse {
+  selection: string;
+}
+
 export type ExtensionMessage = OpenCommandMenuMessage | ExecuteCommandMessage | MarkdownConvertMessage | GetPageContextMessage;
 
 // Chat types for sidepanel — aligned with AI SDK v6 UIMessage

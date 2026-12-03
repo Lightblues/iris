@@ -3,6 +3,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { ChatMessage } from './ChatMessage'
 import { ChatInput } from './ChatInput'
 import { ChatHeader } from './ChatHeader'
+import { CaptureRow } from './CaptureRow'
 import { useAgentTransport, useAgentChat } from '@/agent/useAgentChat'
 import { updateConversation } from '@/agent/history'
 import type { IrisMessage, Conversation } from '@/agent/types'
@@ -103,6 +104,7 @@ export function AgentPanel(props: AgentPanelProps) {
         {error && (
           <div className="px-4 py-2 bg-destructive/10 text-destructive text-sm">{error}</div>
         )}
+        <CaptureRow tabId={tabId} />
         <ChatInput
           onSend={handlePendingSend}
           onStop={() => {}}
@@ -387,6 +389,8 @@ function AgentPanelReady(props: AgentPanelProps & {
       {displayError && (
         <div className="px-4 py-2 bg-destructive/10 text-destructive text-sm">{displayError}</div>
       )}
+
+      <CaptureRow tabId={tabId} />
 
       <ChatInput
         onSend={handleSendMessage}

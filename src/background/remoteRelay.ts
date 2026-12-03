@@ -3,6 +3,7 @@
 // share the socket. It is off until Settings turns it on.
 
 import { relayAllows, type RelayLevel } from '../lib/relayLevel'
+import type { CaptureResult, ListResult } from '../lib/intakeCapture'
 import { syncUserScripts } from '../lib/scriptRuntime'
 import { loadSettings, SETTINGS_KEY, type SidePanelSettings } from '../lib/sidepanelSettings'
 import { remoteExtensionUrl } from '../lib/remoteRelayUrl'
@@ -63,6 +64,34 @@ export async function getDeviceId(): Promise<string> {
   const id = crypto.randomUUID()
   await chrome.storage.local.set({ [DEVICE_KEY]: id })
   return id
+}
+
+/**
+ * Save a capture or list recent ones through the relay socket. The server holds intake's key,
+ * so this browser never reaches intake; with no connected relay there is nothing to call.
+ */
+export async function relayCaptureSave(params: {
+  url: string
+  title?: string
+  selection?: string
+  note?: string
+  kind?: 'link' | 'selection' | 'page'
+}): Promise<CaptureResult> {
+  if (!authed || !isSocketOpen()) return { ok: false, error: 'intake capture is not configured' }
+  try {
+    return await request<CaptureResult>('capture.save', params)
+  } catch (error) {
+    return { ok: false, error: (error as Error).message || 'capture failed' }
+  }
+}
+
+export async function relayCaptureList(params: { source: string; limit: number }): Promise<ListResult | { ok: false; error: string }> {
+  if (!authed || !isSocketOpen()) return { ok: false, error: 'intake capture is not configured' }
+  try {
+    return await request<ListResult>('capture.list', params)
+  } catch (error) {
+    return { ok: false, error: (error as Error).message || 'capture list failed' }
+  }
 }
 
 export async function getRemoteRelayState(): Promise<RemoteRelayState> {

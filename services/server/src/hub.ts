@@ -1,5 +1,6 @@
 import { WebSocket } from 'ws'
 import type { PushRecord, Store } from './store.ts'
+import { captureToIntake, listCaptures, type CaptureResult, type ListResult } from '../../../src/lib/intakeCapture.ts'
 
 /** What a device lets callers do through it. Set per device in Iris settings. */
 export type Level = 'off' | 'read' | 'control'
@@ -124,7 +125,17 @@ export function asLevel(value: unknown): Level {
   return value === 'off' || value === 'control' ? value : 'read'
 }
 
-export function createHub(store: Store, liveness: Liveness = LIVENESS) {
+export interface IntakeOptions {
+  /** Intake's capture API, reached from here only; an empty key turns capture off. */
+  baseUrl: string
+  key: string
+}
+
+const CAPTURE_UNCONFIGURED: CaptureResult = { ok: false, error: 'intake capture is not configured' }
+const RECENT_LIMIT = 20
+const RECENT_MAX = 50
+
+export function createHub(store: Store, liveness: Liveness = LIVENESS, intake?: IntakeOptions) {
   /** Keyed by user and device id; device ids are only unique within a user. */
   const devices = new Map<string, Device>()
   const key = (user: string, id: string) => `${user}\n${id}`
@@ -325,6 +336,20 @@ export function createHub(store: Store, liveness: Liveness = LIVENESS) {
       return
     }
 
+    // Capture rides the already authenticated device socket. Nothing is stored here: the hub
+    // calls intake and hands the answer back.
+    if (msg.method === 'capture.save' && typeof msg.id === 'number') {
+      device.lastActive = Date.now()
+      send(device.socket, { v: 1, id: msg.id, result: await captureSave(msg.params) })
+      return
+    }
+
+    if (msg.method === 'capture.list' && typeof msg.id === 'number') {
+      device.lastActive = Date.now()
+      send(device.socket, { v: 1, id: msg.id, result: await captureList(msg.params) })
+      return
+    }
+
     if (typeof msg.id === 'number' && msg.id > 0) {
       const call = pending.get(msg.id)
       if (!call || call.socket !== device.socket) return
@@ -370,6 +395,34 @@ export function createHub(store: Store, liveness: Liveness = LIVENESS) {
       console.log(`[iris-server] call user=${user} device=${device.id} method=${method}`)
       send(device.socket, { v: 1, id, method, params: params ?? {} })
     })
+  }
+
+  async function captureSave(params: Record<string, unknown> | undefined): Promise<CaptureResult> {
+    if (!intake?.key || !intake.baseUrl) return CAPTURE_UNCONFIGURED
+    const url = typeof params?.url === 'string' ? params.url.trim() : ''
+    if (!url) return { ok: false, error: 'url is required' }
+    const text = (value: unknown) => typeof value === 'string' && value.trim() ? value : undefined
+    const kind = params?.kind === 'page' || params?.kind === 'selection' || params?.kind === 'link' ? params.kind : undefined
+    return captureToIntake({
+      baseUrl: intake.baseUrl,
+      key: intake.key,
+      capture: {
+        url,
+        title: text(params?.title),
+        selection: text(params?.selection),
+        note: text(params?.note),
+        kind,
+        capturedAt: text(params?.capturedAt),
+      },
+    })
+  }
+
+  async function captureList(params: Record<string, unknown> | undefined): Promise<ListResult> {
+    if (!intake?.key || !intake.baseUrl) return CAPTURE_UNCONFIGURED
+    const asked = Number(params?.limit ?? RECENT_LIMIT)
+    const limit = Number.isFinite(asked) ? Math.min(Math.max(Math.trunc(asked), 1), RECENT_MAX) : RECENT_LIMIT
+    const source = typeof params?.source === 'string' && params.source ? params.source : 'iris'
+    return listCaptures({ baseUrl: intake.baseUrl, key: intake.key, source, limit })
   }
 
   return { register, listDevices, history, status, callDevice, close: () => clearInterval(sweep) }

@@ -1,6 +1,6 @@
 import { openForTab, noteDerivedGesture } from './sidePanel';
 import { getRelayState, reconnectRelay } from './browserRelay';
-import { getRemoteRelayState, reconnectRemoteRelay, syncRemoteRelay } from './remoteRelay';
+import { getRemoteRelayState, reconnectRemoteRelay, relayCaptureList, relayCaptureSave, syncRemoteRelay } from './remoteRelay';
 import { handleExecuteCommand } from './commands';
 import { SW_INSTANCE } from './keepalive';
 import { createEntry, deleteEntry } from '../lib/knowledge';
@@ -164,6 +164,16 @@ export function initMessageRouter(): void {
     if (message.type === 'remote_relay_reconnect') {
       reconnectRemoteRelay()
       getRemoteRelayState().then(sendResponse)
+      return true
+    }
+
+    if (message.type === 'capture_save') {
+      relayCaptureSave(message.params).then(sendResponse)
+      return true
+    }
+
+    if (message.type === 'capture_list') {
+      relayCaptureList(message.params).then(sendResponse)
       return true
     }
 

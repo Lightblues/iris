@@ -26,6 +26,8 @@ export interface ServerOptions {
   webDir?: string
   /** A signed X-Gate-Assertion for one of `owners` is user `me` at read level, on the web routes only. */
   gate?: { publicKey: GateKey | GateKey[]; host: string; owners: string[] }
+  /** Intake's capture API, reached from the hub on the relay socket; an empty key turns capture off. */
+  intake?: { baseUrl: string; key: string }
 }
 
 type KeyLevel = 'read' | 'control'
@@ -34,7 +36,7 @@ export async function startServer(options: ServerOptions) {
   await migrate(options.db)
   await seedEnv(options.db, { device: options.deviceToken, read: options.readKey, control: options.controlKey })
   const store = openStore(options.db)
-  const hub = createHub(store, options.liveness)
+  const hub = createHub(store, options.liveness, options.intake)
   const hits = new Map<string, { n: number; reset: number }>()
 
   const server = createServer((req, res) => {
@@ -359,6 +361,10 @@ if (isMain) {
     port,
     db: pgDb(need('IRIS_DATABASE_URL')),
     gate: gateFromEnv(),
+    intake: {
+      baseUrl: process.env.INTAKE_URL || 'http://127.0.0.1:33025',
+      key: process.env.INTAKE_CAPTURE_KEY || '',
+    },
   }).then(handle => {
     console.log(`[iris-server] http://${host}:${handle.port}`)
   }).catch(error => {

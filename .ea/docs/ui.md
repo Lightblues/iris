@@ -14,6 +14,12 @@ The side panel as it is now. Layout changes are agreed as ASCII here (or in a `l
 │  user / assistant messages, tool calls   │
 │                                          │
 ├──────────────────────────────────────────┤
+│  page card: <title> <url>                │  CaptureRow: the tab in view
+│  [Save page] [Save passage] [note…]      │  passage disabled when nothing is selected
+│  Saved.                                  │  one line: Saved, Already saved, or the error
+│  Recent                                  │  intake's GET, over the relay socket
+│    <title>  <url>                        │
+├──────────────────────────────────────────┤
 │ [img] [page] [selection]                 │  ChatInput: inject image, full page, selection
 │ ┌──────────────────────────────┐ [send]  │
 │ │ Ask about this page…         │         │

@@ -99,3 +99,10 @@ Settled trade-offs, append-only, newest at the bottom. To reverse one, add an en
 **Status**: active
 
 **Decision**: On the web routes (`/auth/me`, `/devices`, `/status`, `/call`), a signed `X-Gate-Assertion` for `iris.easonsi.site` whose owner is `eason` is user `me` at read level. The installed iOS PWA keeps its own cookies, so it cannot reuse a Safari session; the gate header is on every request and nothing is stored. Control, export, and the extension keep their keys. `X-Gate-Owner` alone is not trusted. The public key is pinned in `services/iris.env`. Alternative rejected: a long-lived cookie set at the gate, which would be a second credential to store and revoke.
+
+## D015. A capture is raw fields sent to intake; Iris stores nothing
+
+**Date**: 2026-12-01
+**Status**: active
+
+**Decision**: Saving a page or a selected passage posts intake's capture body (url, optional title, selection, note, kind, `source: iris`, capturedAt) from the agent view; Recent is intake's own `GET /api/capture?source=iris&limit=20`. The hop is the relay socket the extension already keeps open: the side panel asks the background, which sends `capture.save` / `capture.list` as `{v,id,method,params}` frames next to `sync.push` and `sync.pull`, and the server's hub calls intake at `http://127.0.0.1:33025` (`INTAKE_URL` overrides) with `INTAKE_CAPTURE_KEY` from its own environment. `src/lib/intakeCapture.ts` is the only builder of the path, the bearer header and the JSON. Iris keeps no record: no table, no HTTP capture route, and the old notes, bookmarks, highlights and `iris_knowledge` stay unused. A missing key or a relay that is not connected answers "intake capture is not configured" without a fetch. Alternatives rejected: an HTTP route on the server (the passkey gate answers 401 `login required` to a bearer before the request arrives, so the route is unreachable); putting the intake key in the extension, where it would be committed or synced; calling the public intake host directly, which the gate rejects; writing captures into Iris first and syncing later, which revives the store the capture is meant to leave.

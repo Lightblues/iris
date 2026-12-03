@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { generateKeyPairSync, sign } from 'node:crypto'
+import { createServer } from 'node:http'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -33,13 +34,14 @@ function pgliteDb(): Db {
   }
 }
 
-async function boot(controlKey = CONTROL, liveness?: Liveness, db = pgliteDb(), webDir = WEB, gate?: { publicKey: ReturnType<typeof generateKeyPairSync>['publicKey']; host: string; owners: string[] }) {
-  const server = await startServer({ deviceToken: DEVICE, readKey: READ, controlKey, host: '127.0.0.1', port: 0, db, liveness, webDir, gate })
+async function boot(controlKey = CONTROL, liveness?: Liveness, db = pgliteDb(), webDir = WEB, gate?: { publicKey: ReturnType<typeof generateKeyPairSync>['publicKey']; host: string; owners: string[] }, intake?: { baseUrl: string; key: string }) {
+  const server = await startServer({ deviceToken: DEVICE, readKey: READ, controlKey, host: '127.0.0.1', port: 0, db, liveness, webDir, gate, intake })
   const base = `http://127.0.0.1:${server.port}`
   return {
     port: server.port,
     db,
     get: (path: string, key = READ) => fetch(`${base}${path}`, { headers: headers(key) }),
+    post: (path: string, body: unknown, key = READ) => fetch(`${base}${path}`, { method: 'POST', headers: headers(key), body: JSON.stringify(body) }),
     call: (body: unknown, key = READ) => fetch(`${base}/call`, { method: 'POST', headers: headers(key), body: JSON.stringify(body) }),
     stop: () => server.close(),
   }
@@ -492,5 +494,89 @@ test('a signed gate assertion for the owner is a read login; a forged, expired, 
     assert.equal((await server.get('/devices')).status, 200, 'the read key still works')
   } finally {
     await server.stop()
+  }
+})
+
+test('capture.save and capture.list ride the device socket and the server alone calls intake', async () => {
+  const calls: { method?: string; url: string; auth: string; body: Record<string, unknown> | null }[] = []
+  const saved = new Set<string>()
+  const intake = createServer((req, res) => {
+    let raw = ''
+    req.on('data', chunk => { raw += chunk })
+    req.on('end', () => {
+      calls.push({ method: req.method, url: req.url || '', auth: req.headers.authorization || '', body: raw ? JSON.parse(raw) as Record<string, unknown> : null })
+      res.setHeader('content-type', 'application/json')
+      if (req.method === 'POST') {
+        const body = raw ? JSON.parse(raw) as { url?: string } : {}
+        const first = !saved.has(String(body.url))
+        saved.add(String(body.url))
+        res.writeHead(first ? 201 : 200)
+        res.end(JSON.stringify({ id: 'c_1', created: first, capture: {} }))
+        return
+      }
+      res.writeHead(200)
+      res.end(JSON.stringify({ captures: [{ id: 'c_1', url: 'https://example.com/iris-038-check', title: 'Check', source: 'iris' }] }))
+    })
+  })
+  await new Promise<void>(resolve => intake.listen(0, '127.0.0.1', resolve))
+  const address = intake.address()
+  const baseUrl = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`
+  const server = await boot(CONTROL, undefined, pgliteDb(), WEB, undefined, { baseUrl, key: 'intake-key' })
+  try {
+    const ws = await connectDevice(server.port, 'mini', 'read')
+
+    const page = await rpc<{ ok: boolean; created?: boolean; id?: string }>(ws, 'capture.save', {
+      url: 'https://example.com/a', title: 'A page', kind: 'page',
+    })
+    assert.deepEqual(page, { ok: true, created: true, id: 'c_1' })
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].method, 'POST')
+    assert.equal(calls[0].url, '/api/capture')
+    assert.equal(calls[0].auth, 'Bearer intake-key')
+    assert.equal(calls[0].body?.url, 'https://example.com/a')
+    assert.equal(calls[0].body?.title, 'A page')
+    assert.equal(calls[0].body?.kind, 'page')
+    assert.equal(calls[0].body?.source, 'iris')
+    assert.equal(calls[0].body?.selection, undefined)
+    assert.equal(typeof calls[0].body?.capturedAt, 'string')
+
+    const replay = await rpc<{ ok: boolean; created?: boolean; id?: string }>(ws, 'capture.save', {
+      url: 'https://example.com/a', title: 'A page', kind: 'page',
+    })
+    assert.deepEqual(replay, { ok: true, created: false, id: 'c_1' }, 'the same capture comes back as already saved')
+
+    const recent = await rpc<{ ok: boolean; captures?: unknown[] }>(ws, 'capture.list', { source: 'iris', limit: 20 })
+    assert.deepEqual(recent, { ok: true, captures: [{ id: 'c_1', url: 'https://example.com/iris-038-check', title: 'Check', source: 'iris' }] })
+    const listCall = calls.find(call => call.method === 'GET')
+    assert.equal(listCall?.url, '/api/capture?source=iris&limit=20')
+
+    const empty = await rpc<{ ok: boolean; error?: string }>(ws, 'capture.save', { title: 'no url' })
+    assert.deepEqual(empty, { ok: false, error: 'url is required' })
+    assert.equal(calls.filter(call => call.method === 'POST').length, 2, 'a body without a url never reaches intake')
+    ws.close()
+  } finally {
+    await server.stop()
+    await new Promise<void>(resolve => intake.close(() => resolve()))
+  }
+})
+
+test('capture without an intake key answers unconfigured over the socket and never fetches', async () => {
+  let called = false
+  const intake = createServer((_req, res) => { called = true; res.end() })
+  await new Promise<void>(resolve => intake.listen(0, '127.0.0.1', resolve))
+  const address = intake.address()
+  const baseUrl = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`
+  const server = await boot(CONTROL, undefined, pgliteDb(), WEB, undefined, { baseUrl, key: '' })
+  try {
+    const ws = await connectDevice(server.port, 'mini', 'read')
+    const save = await rpc<{ ok: boolean; error?: string }>(ws, 'capture.save', { url: 'https://example.com/a' })
+    assert.deepEqual(save, { ok: false, error: 'intake capture is not configured' })
+    const list = await rpc<{ ok: boolean; error?: string }>(ws, 'capture.list', { source: 'iris', limit: 20 })
+    assert.deepEqual(list, { ok: false, error: 'intake capture is not configured' })
+    assert.equal(called, false)
+    ws.close()
+  } finally {
+    await server.stop()
+    await new Promise<void>(resolve => intake.close(() => resolve()))
   }
 })

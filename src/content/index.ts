@@ -13,7 +13,7 @@ import { handleIrisChatApi } from './chatExport/relayApi'
 import { exportCurrent, exportAll } from './chatExport/runExport'
 import { saveHighlight, restoreHighlights, initSelectionPopup } from './highlights'
 import { extractAndConvertPage, convertSelectionToMarkdown, copyToClipboard } from '../lib/markdown'
-import type { MarkdownConvertMessage } from '../lib/types'
+import type { CaptureSelectionResponse, MarkdownConvertMessage } from '../lib/types'
 
   initDerivedTabOpens()
 
@@ -42,6 +42,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true
   } else if (message.type === 'iris-gm-log') {
     sendResponse({ lines: readGmLogs() })
+  } else if (message.type === 'capture-selection') {
+    sendResponse(readCaptureSelection())
   } else if (message.type === 'save-highlight') {
     // Unified highlight save: capture selection + send to background + apply mark
     saveHighlight().then((entryId) => {
@@ -90,6 +92,15 @@ async function handleMarkdownConvert(message: MarkdownConvertMessage): Promise<{
 
   const label = message.mode === 'page' ? 'page' : 'selection'
   return { success: true, message: `Copied ${label} as Markdown` }
+}
+
+/**
+ * The selected passage as Markdown, for a capture. Intake's contract has no context field, so the
+ * surrounding block is not read or sent.
+ */
+function readCaptureSelection(): CaptureSelectionResponse {
+  const result = convertSelectionToMarkdown()
+  return { selection: result.success ? (result.markdown ?? '').trim() : '' }
 }
 
 let isInitialized = false
