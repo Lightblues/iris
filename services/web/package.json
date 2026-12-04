@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit -p . && vite build",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc --noEmit -p .",
+    "icons": "node scripts/icons.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.104.5",
