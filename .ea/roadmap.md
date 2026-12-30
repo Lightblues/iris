@@ -11,6 +11,7 @@ Iris is the assistant of the user's own browser, and a relay through which outsi
 ## Now
 
 - [ ] Save a page or a passage into intake while browsing. Iris stores nothing; intake owns the record (iris-038). The agent UI move onto `@lightblues/jig` (`agent-paseo` / `agent-chat`, baton #276) is its own issue after this ships.
+- [ ] ChatGPT chat list uses a signed-in tab, not the first `chatgpt.com` tab (iris-041).
 
 ## 0.7: core first, docs and settings in order
 
